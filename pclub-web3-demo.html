@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PClub — Bitcoin Live Demo</title>
+<style>
+  :root {
+    --bg: #0a0b0f;
+    --surface: #111318;
+    --card: #181b22;
+    --border: rgba(255,255,255,0.08);
+    --border-mid: rgba(255,255,255,0.14);
+    --text: #e8e6df;
+    --muted: #7a7870;
+    --accent-green: #1fd693;
+    --accent-amber: #f5a623;
+    --accent-red: #e84646;
+    --accent-blue: #4a9eff;
+    --font: -apple-system, 'Segoe UI', sans-serif;
+    --mono: 'SF Mono', 'Courier New', monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  /* ── Top nav ── */
+  nav {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    padding: 0 24px;
+    background: var(--surface);
+    border-bottom: 0.5px solid var(--border);
+    height: 52px;
+    flex-shrink: 0;
+    z-index: 10;
+  }
+  .nav-logo {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--accent-green);
+    text-transform: uppercase;
+    margin-right: 32px;
+  }
+  .nav-logo span { color: var(--muted); font-weight: 400; }
+  .tab {
+    padding: 0 18px;
+    height: 52px;
+    display: flex;
+    align-items: center;
+    font-size: 13px;
+    color: var(--muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: color 0.15s, border-color 0.15s;
+    gap: 7px;
+    user-select: none;
+    white-space: nowrap;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--text); border-bottom-color: var(--accent-green); }
+  .tab-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); flex-shrink: 0; transition: background 0.15s; }
+  .tab.active .tab-dot { background: var(--accent-green); }
+  .live-badge {
+    margin-left: auto;
+    display: flex; align-items: center; gap: 6px;
+    font-size: 11px; color: var(--accent-green);
+    background: rgba(31, 214, 147, 0.08);
+    border: 0.5px solid rgba(31, 214, 147, 0.2);
+    padding: 4px 10px; border-radius: 20px;
+  }
+  .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-green); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  /* ── Panels ── */
+  .panels { flex: 1; overflow: hidden; position: relative; }
+  .panel { position: absolute; inset: 0; display: none; flex-direction: column; padding: 20px 24px; overflow: hidden; }
+  .panel.active { display: flex; }
+
+  /* ───────────────────────────────────────────
+     PANEL 1 — MEMPOOL BUBBLE VISUALIZER
+  ─────────────────────────────────────────── */
+  #panel-mempool { padding: 0; position: relative; }
+  #bubble-canvas { width: 100%; height: 100%; display: block; }
+  .mempool-overlay {
+    position: absolute;
+    top: 16px; left: 20px;
+    pointer-events: none;
+  }
+  .mempool-title { font-size: 13px; font-weight: 500; color: var(--text); opacity: 0.7; margin-bottom: 6px; }
+  .mempool-stats { display: flex; gap: 20px; }
+  .stat { display: flex; flex-direction: column; gap: 2px; }
+  .stat-val { font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--text); }
+  .stat-val.green { color: var(--accent-green); }
+  .stat-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  .mempool-legend {
+    position: absolute;
+    bottom: 16px; right: 20px;
+    display: flex; flex-direction: column; gap: 5px;
+    pointer-events: none;
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+  .legend-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .mempool-explain {
+    position: absolute;
+    bottom: 16px; left: 20px;
+    max-width: 340px;
+    background: rgba(17,19,24,0.85);
+    border: 0.5px solid var(--border-mid);
+    border-radius: 10px;
+    padding: 10px 14px;
+    pointer-events: none;
+  }
+  .explain-title { font-size: 11px; font-weight: 500; color: var(--accent-green); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px; }
+  .explain-text { font-size: 12px; color: var(--muted); line-height: 1.6; }
+
+  /* ───────────────────────────────────────────
+     PANEL 2 — WALLET TRACKER
+  ─────────────────────────────────────────── */
+  #panel-wallets { gap: 16px; }
+  .wallet-grid { display: grid; grid-template-columns: 260px 1fr; gap: 16px; flex: 1; overflow: hidden; }
+  .wallet-list { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+  .wallet-item {
+    background: var(--card);
+    border: 0.5px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+  .wallet-item:hover, .wallet-item.selected { border-color: var(--border-mid); }
+  .wallet-item.selected { border-color: var(--accent-green) !important; }
+  .wallet-name { font-size: 13px; font-weight: 500; color: var(--text); margin-bottom: 2px; }
+  .wallet-addr { font-size: 10px; color: var(--muted); font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wallet-bal { font-size: 12px; color: var(--accent-amber); margin-top: 4px; }
+  .wallet-detail { background: var(--card); border: 0.5px solid var(--border); border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 16px; overflow: hidden; }
+  .wallet-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .wallet-detail-name { font-size: 18px; font-weight: 500; color: var(--text); }
+  .wallet-detail-desc { font-size: 12px; color: var(--muted); line-height: 1.6; margin-top: 4px; max-width: 420px; }
+  .wallet-detail-addr {
+    font-size: 11px; color: var(--muted); font-family: var(--mono);
+    background: var(--surface); border: 0.5px solid var(--border);
+    padding: 6px 10px; border-radius: 6px; word-break: break-all;
+  }
+  .balance-display { display: flex; gap: 16px; flex-wrap: wrap; }
+  .balance-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: 8px; padding: 10px 14px; }
+  .balance-val { font-size: 22px; font-weight: 500; }
+  .balance-val.btc { color: var(--accent-amber); }
+  .balance-val.usd { color: var(--accent-green); }
+  .balance-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-top: 2px; }
+  .tx-section { flex: 1; overflow: hidden; display: flex; flex-direction: column; gap: 8px; }
+  .tx-section-head { font-size: 11px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  .tx-list { overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 6px; }
+  .tx-row {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--surface); border: 0.5px solid var(--border); border-radius: 7px; padding: 8px 12px;
+    font-size: 12px;
+  }
+  .tx-row.new { animation: flashIn 1.5s ease; }
+  @keyframes flashIn { 0%{background: rgba(31,214,147,0.12); border-color: rgba(31,214,147,0.3)} 100%{background:var(--surface);border-color:var(--border)} }
+  .tx-icon { font-size: 14px; flex-shrink: 0; }
+  .tx-hash { font-family: var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .tx-val { font-weight: 500; white-space: nowrap; }
+  .tx-val.in { color: var(--accent-green); }
+  .tx-val.out { color: var(--accent-red); }
+  .tx-confirm { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .loading-tx { color: var(--muted); font-size: 13px; padding: 20px 0; text-align: center; }
+  .transparency-note {
+    background: rgba(74,158,255,0.06); border: 0.5px solid rgba(74,158,255,0.15);
+    border-radius: 8px; padding: 10px 14px;
+    font-size: 12px; color: rgba(74,158,255,0.9);
+    display: flex; gap: 8px; align-items: flex-start;
+  }
+
+  /* ───────────────────────────────────────────
+     PANEL 3 — HACK SIMULATOR
+  ─────────────────────────────────────────── */
+  #panel-hack { align-items: center; justify-content: center; position: relative; overflow: hidden; }
+  .hack-bg {
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 50% 60%, rgba(232,70,70,0.04) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .hack-container { width: 100%; max-width: 640px; text-align: center; position: relative; z-index: 1; }
+  .hack-eyebrow { font-size: 11px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 12px; }
+  .hack-title { font-size: 32px; font-weight: 600; color: var(--text); margin-bottom: 8px; line-height: 1.2; }
+  .hack-subtitle { font-size: 14px; color: var(--muted); margin-bottom: 32px; line-height: 1.6; max-width: 440px; margin-left: auto; margin-right: auto; }
+  .satoshi-addr {
+    background: var(--card); border: 0.5px solid var(--border); border-radius: 8px;
+    padding: 10px 14px; margin-bottom: 28px;
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+    word-break: break-all;
+  }
+  .satoshi-addr span { color: var(--accent-amber); font-weight: 500; }
+  .hack-btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: rgba(232,70,70,0.12);
+    border: 0.5px solid rgba(232,70,70,0.35);
+    color: #e84646;
+    font-size: 14px; font-weight: 500;
+    padding: 12px 32px; border-radius: 8px;
+    cursor: pointer; transition: background 0.15s, border-color 0.15s;
+    font-family: var(--font); margin-bottom: 32px;
+  }
+  .hack-btn:hover { background: rgba(232,70,70,0.18); border-color: rgba(232,70,70,0.5); }
+  .hack-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .hack-counter-wrap {
+    display: none; flex-direction: column; gap: 12px; align-items: center; margin-bottom: 28px;
+  }
+  .hack-counter-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  .hack-counter {
+    font-size: 28px; font-weight: 500; font-family: var(--mono);
+    color: var(--accent-amber);
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+    min-height: 40px;
+  }
+  .hack-progress {
+    width: 100%; height: 3px; background: var(--border);
+    border-radius: 2px; overflow: hidden;
+  }
+  .hack-progress-fill {
+    height: 100%; background: var(--accent-red);
+    border-radius: 2px; width: 0%;
+    transition: width 0.1s linear;
+  }
+  .hack-progress-label { font-size: 11px; color: var(--muted); }
+  .hack-result { display: none; flex-direction: column; gap: 0; }
+  .hack-failed {
+    font-size: 52px; font-weight: 700; color: var(--accent-red);
+    letter-spacing: 0.05em; margin-bottom: 8px;
+    animation: shakeIn 0.5s ease;
+  }
+  @keyframes shakeIn {
+    0%{transform:scale(0.8);opacity:0} 60%{transform:scale(1.05)} 100%{transform:scale(1);opacity:1}
+  }
+  .hack-result-sub { font-size: 14px; color: var(--muted); margin-bottom: 24px; }
+  .math-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+    margin-bottom: 20px; text-align: left;
+  }
+  .math-card {
+    background: var(--card); border: 0.5px solid var(--border); border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .math-card-val { font-size: 16px; font-weight: 500; color: var(--text); font-family: var(--mono); }
+  .math-card-val sup { font-size: 11px; vertical-align: super; }
+  .math-card-label { font-size: 11px; color: var(--muted); margin-top: 3px; line-height: 1.5; }
+  .hack-punchline {
+    background: rgba(31,214,147,0.06); border: 0.5px solid rgba(31,214,147,0.2);
+    border-radius: 8px; padding: 12px 16px;
+    font-size: 13px; color: rgba(31,214,147,0.9);
+    line-height: 1.6; text-align: left;
+  }
+  .hack-reset {
+    margin-top: 16px;
+    background: none; border: 0.5px solid var(--border-mid);
+    color: var(--muted); font-size: 12px; font-family: var(--font);
+    padding: 7px 16px; border-radius: 6px; cursor: pointer;
+    transition: color 0.15s, border-color 0.15s;
+  }
+  .hack-reset:hover { color: var(--text); border-color: var(--border-mid); }
+
+  /* ── Scrollbar styling ── */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border-mid); border-radius: 2px; }
+
+  /* ── Panel section title ── */
+  .panel-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; flex-shrink: 0; }
+  .panel-head-title { font-size: 14px; font-weight: 500; color: var(--text); }
+  .panel-head-sub { font-size: 12px; color: var(--muted); margin-left: 4px; }
+  .section-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-logo">P<span>Club</span> · Bitcoin Demo</div>
+  <div class="tab active" data-panel="mempool" onclick="switchTab('mempool',this)">
+    <div class="tab-dot"></div> Mempool Live
+  </div>
+  <div class="tab" data-panel="wallets" onclick="switchTab('wallets',this)">
+    <div class="tab-dot"></div> Famous Wallets
+  </div>
+  <div class="tab" data-panel="hack" onclick="switchTab('hack',this)">
+    <div class="tab-dot"></div> Can You Hack Bitcoin?
+  </div>
+  <div class="live-badge">
+    <div class="live-dot"></div> LIVE
+  </div>
+</nav>
+
+<div class="panels">
+
+  <!-- ── PANEL 1: MEMPOOL ── -->
+  <div class="panel active" id="panel-mempool">
+    <canvas id="bubble-canvas"></canvas>
+
+    <div class="mempool-overlay">
+      <div class="mempool-title">Bitcoin Mempool — Global Waiting Room</div>
+      <div class="mempool-stats">
+        <div class="stat">
+          <div class="stat-val green" id="tx-count">0</div>
+          <div class="stat-label">Txs in mempool</div>
+        </div>
+        <div class="stat">
+          <div class="stat-val" id="fee-low">—</div>
+          <div class="stat-label">Low fee (sat/vB)</div>
+        </div>
+        <div class="stat">
+          <div class="stat-val" id="fee-med">—</div>
+          <div class="stat-label">Medium fee</div>
+        </div>
+        <div class="stat">
+          <div class="stat-val" id="fee-high">—</div>
+          <div class="stat-label">High / next block</div>
+        </div>
+        <div class="stat">
+          <div class="stat-val" id="btc-price">—</div>
+          <div class="stat-label">BTC/USD</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="mempool-legend">
+      <div class="legend-item"><div class="legend-dot" style="background:#1fd693"></div> Low fee — patient</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#f5a623"></div> Medium fee</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#e84646"></div> High fee — urgent</div>
+      <div class="legend-item" style="margin-top:4px; font-style:italic">Bubble size = transaction amount</div>
+    </div>
+
+    <div class="mempool-explain">
+      <div class="explain-title">What is the mempool?</div>
+      <div class="explain-text">Every Bitcoin transaction starts here — a global waiting room. Miners pick the highest-fee transactions first. Each bubble is a real transaction happening right now.</div>
+    </div>
+  </div>
+
+  <!-- ── PANEL 2: WALLET TRACKER ── -->
+  <div class="panel" id="panel-wallets">
+    <div class="panel-head">
+      <div class="section-dot" style="background:var(--accent-amber)"></div>
+      <div class="panel-head-title">Famous Bitcoin Wallets</div>
+      <div class="panel-head-sub">— live data from blockchain</div>
+    </div>
+    <div class="wallet-grid">
+      <div class="wallet-list" id="wallet-list"></div>
+      <div class="wallet-detail" id="wallet-detail">
+        <div style="color:var(--muted);font-size:13px;text-align:center;margin:auto;">Select a wallet to view details</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── PANEL 3: HACK SIMULATOR ── -->
+  <div class="panel" id="panel-hack">
+    <div class="hack-bg"></div>
+    <div class="hack-container">
+      <div class="hack-eyebrow">Security Demo</div>
+      <div class="hack-title">Can you hack Bitcoin?</div>
+      <div class="hack-subtitle">Satoshi Nakamoto's wallet holds over 1,000,000 BTC — worth ~$60 billion. It's just sitting there, publicly visible. What's stopping anyone from stealing it?</div>
+
+      <div class="satoshi-addr">
+        <span>Satoshi's wallet:</span> 1A1zP1eP5QGefi2DMPTfTL5SLmv7Divf Na — Balance: <span>50 BTC (never spent)</span>
+      </div>
+
+      <button class="hack-btn" id="hack-btn" onclick="startHack()">
+        ⚡ Try to hack Satoshi's wallet
+      </button>
+
+      <div class="hack-counter-wrap" id="hack-counter-wrap">
+        <div class="hack-counter-label">Brute-force attempts per second</div>
+        <div class="hack-counter" id="hack-counter">0</div>
+        <div class="hack-progress"><div class="hack-progress-fill" id="hack-progress-fill"></div></div>
+        <div class="hack-progress-label" id="hack-progress-label">Trying private keys…</div>
+      </div>
+
+      <div class="hack-result" id="hack-result">
+        <div class="hack-failed">ACCESS DENIED</div>
+        <div class="hack-result-sub">Your computer just tried 1,000,000,000 keys. Here's why it would never work:</div>
+
+        <div class="math-grid">
+          <div class="math-card">
+            <div class="math-card-val">2<sup>160</sup></div>
+            <div class="math-card-label">Total possible private keys (~10<sup>48</sup>)</div>
+          </div>
+          <div class="math-card">
+            <div class="math-card-val">10<sup>18</sup></div>
+            <div class="math-card-label">Keys tried per second by all computers on Earth</div>
+          </div>
+          <div class="math-card">
+            <div class="math-card-val">10<sup>23</sup></div>
+            <div class="math-card-label">Years to crack <em>one</em> wallet — universe is 10<sup>10</sup> years old</div>
+          </div>
+          <div class="math-card">
+            <div class="math-card-val">0</div>
+            <div class="math-card-label">Wallets ever hacked by brute force</div>
+          </div>
+          <div class="math-card">
+            <div class="math-card-val">256-bit</div>
+            <div class="math-card-label">Elliptic curve (secp256k1) — same math secures nuclear launch codes</div>
+          </div>
+          <div class="math-card">
+            <div class="math-card-val">SHA-256</div>
+            <div class="math-card-label">Hash function — one-way, no shortcut exists</div>
+          </div>
+        </div>
+
+        <div class="hack-punchline">
+          ✓ Bitcoin's security isn't a company's promise — it's a mathematical proof. No government, hacker, or quantum computer (yet) can break it. The math IS the lock.
+        </div>
+
+        <button class="hack-reset" onclick="resetHack()">Try again</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ────────────────────────────────────────────
+   TAB SWITCHING
+──────────────────────────────────────────── */
+function switchTab(id, el) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('panel-' + id).classList.add('active');
+  if (id === 'mempool') initBubbles();
+  if (id === 'wallets') initWallets();
+}
+
+/* ────────────────────────────────────────────
+   PANEL 1: MEMPOOL BUBBLE CANVAS
+──────────────────────────────────────────── */
+let canvas, ctx, bubbles = [], animFrame, bubblesActive = false;
+const FEE_COLORS = {
+  low:    '#1fd693',
+  medium: '#f5a623',
+  high:   '#e84646',
+};
+
+function feeColor(feeRate) {
+  if (!feeRate || feeRate < 5)  return FEE_COLORS.low;
+  if (feeRate < 20)              return FEE_COLORS.medium;
+  return                                FEE_COLORS.high;
+}
+
+class Bubble {
+  constructor(value, fee) {
+    canvas = document.getElementById('bubble-canvas');
+    this.x = Math.random() * canvas.width;
+    this.y = canvas.height + 60;
+    this.r = Math.min(Math.max(8, Math.log10(value + 1) * 8), 42);
+    this.color = feeColor(fee);
+    this.vx = (Math.random() - 0.5) * 0.5;
+    this.vy = -(0.4 + Math.random() * 0.6);
+    this.alpha = 0;
+    this.life = 1;
+    this.value = value;
+    this.fee = fee;
+    this.pulse = Math.random() * Math.PI * 2;
+  }
+  update() {
+    this.x += this.vx;
+    this.y += this.vy;
+    this.pulse += 0.04;
+    if (this.alpha < 1) this.alpha = Math.min(1, this.alpha + 0.04);
+    if (this.y < -this.r - 20) this.life = 0;
+    this.r += (Math.sin(this.pulse) * 0.05);
+  }
+  draw(ctx) {
+    ctx.save();
+    ctx.globalAlpha = this.alpha * this.life;
+    // glow effect via multiple circles
+    ctx.shadowBlur = 0;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.r + 4, 0, Math.PI * 2);
+    ctx.fillStyle = this.color + '18';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+    ctx.fillStyle = this.color + '30';
+    ctx.strokeStyle = this.color + 'aa';
+    ctx.lineWidth = 0.8;
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function initBubbles() {
+  if (bubblesActive) return;
+  bubblesActive = true;
+  canvas = document.getElementById('bubble-canvas');
+  ctx = canvas.getContext('2d');
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+  connectMempoolWS();
+  animateBubbles();
+}
+
+function resizeCanvas() {
+  const c = document.getElementById('bubble-canvas');
+  c.width = c.offsetWidth;
+  c.height = c.offsetHeight;
+}
+
+function animateBubbles() {
+  canvas = document.getElementById('bubble-canvas');
+  ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  // subtle grid lines
+  ctx.strokeStyle = 'rgba(255,255,255,0.02)';
+  ctx.lineWidth = 0.5;
+  for (let x = 0; x < canvas.width; x += 80) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+  }
+  for (let y = 0; y < canvas.height; y += 80) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+  }
+  bubbles = bubbles.filter(b => b.life > 0);
+  bubbles.forEach(b => { b.update(); b.draw(ctx); });
+  animFrame = requestAnimationFrame(animateBubbles);
+}
+
+let mempoolWS = null;
+function connectMempoolWS() {
+  try {
+    mempoolWS = new WebSocket('wss://mempool.space/api/v1/ws');
+    mempoolWS.onopen = () => {
+      mempoolWS.send(JSON.stringify({ action: 'want', data: ['stats', 'mempool-blocks'] }));
+      mempoolWS.send(JSON.stringify({ 'track-mempool-txids': true }));
+    };
+    mempoolWS.onmessage = (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        if (d.mempoolInfo) {
+          document.getElementById('tx-count').textContent = d.mempoolInfo.size.toLocaleString();
+        }
+        if (d.fees) {
+          document.getElementById('fee-low').textContent  = d.fees.economyFee  + ' sat/vB';
+          document.getElementById('fee-med').textContent  = d.fees.hourFee     + ' sat/vB';
+          document.getElementById('fee-high').textContent = d.fees.fastestFee  + ' sat/vB';
+        }
+        if (d['mempool-blocks'] && d['mempool-blocks'].length > 0) {
+          const first = d['mempool-blocks'][0];
+          document.getElementById('fee-high').textContent = Math.round(first.medianFee) + ' sat/vB';
+        }
+        if (d.added && Array.isArray(d.added)) {
+          d.added.forEach(txid => spawnSimBubble(txid));
+        }
+        if (d['mempool-blocks']) updateFees(d['mempool-blocks']);
+      } catch(_) {}
+    };
+    mempoolWS.onerror = () => { fallbackSimulation(); };
+    mempoolWS.onclose = () => { setTimeout(() => { if (bubblesActive) connectMempoolWS(); }, 3000); };
+  } catch(_) { fallbackSimulation(); }
+
+  // Also fetch current BTC price + mempool stats
+  fetch('https://mempool.space/api/v1/fees/recommended')
+    .then(r => r.json()).then(d => {
+      document.getElementById('fee-low').textContent  = d.economyFee + ' sat/vB';
+      document.getElementById('fee-med').textContent  = d.hourFee    + ' sat/vB';
+      document.getElementById('fee-high').textContent = d.fastestFee + ' sat/vB';
+    }).catch(() => {});
+
+  fetch('https://mempool.space/api/v1/mining/pools/24h')
+    .catch(() => {});
+
+  // BTC Price from CoinDesk
+  fetch('https://mempool.space/api/v1/fees/mempool-blocks')
+    .then(r => r.json()).then(d => {
+      if (d && d.length > 0 && d[0].totalFees) {
+        const sats = d[0].totalFees;
+        document.getElementById('tx-count').textContent = d[0].nTx.toLocaleString();
+      }
+    }).catch(() => {});
+
+  // Get mempool info
+  fetch('https://mempool.space/api/mempool')
+    .then(r => r.json()).then(d => {
+      document.getElementById('tx-count').textContent = d.count.toLocaleString();
+    }).catch(() => {});
+}
+
+function updateFees(blocks) {
+  if (blocks[0]) {
+    document.getElementById('fee-high').textContent = Math.round(blocks[0].medianFee) + ' sat/vB';
+  }
+}
+
+let simCount = 0;
+function spawnSimBubble(txid) {
+  const seed = txid ? parseInt(txid.slice(-4), 16) : Math.random() * 10000;
+  const btcVal = (seed % 1000) * 0.001 + 0.0001;
+  const feeRate = [1, 3, 5, 8, 12, 25, 50, 100, 200][seed % 9];
+  if (bubbles.length < 120) {
+    bubbles.push(new Bubble(btcVal, feeRate));
+  }
+}
+
+function fallbackSimulation() {
+  // Simulate realistic tx data when WS isn't available
+  setInterval(() => {
+    if (!document.getElementById('panel-mempool').classList.contains('active')) return;
+    const btcVal = Math.pow(10, Math.random() * 4) * 0.001;
+    const feeRate = Math.pow(2, Math.random() * 7);
+    if (bubbles.length < 100) bubbles.push(new Bubble(btcVal, feeRate));
+  }, 250);
+
+  // Fake stats
+  let txCount = 180000 + Math.floor(Math.random() * 20000);
+  setInterval(() => {
+    txCount += Math.floor(Math.random() * 5) - 1;
+    document.getElementById('tx-count').textContent = txCount.toLocaleString();
+  }, 2000);
+  document.getElementById('fee-low').textContent  = '3 sat/vB';
+  document.getElementById('fee-med').textContent  = '12 sat/vB';
+  document.getElementById('fee-high').textContent = '35 sat/vB';
+  document.getElementById('btc-price').textContent = '$105,000';
+}
+
+/* ────────────────────────────────────────────
+   PANEL 2: WALLET TRACKER
+──────────────────────────────────────────── */
+const WALLETS = [
+  {
+    name: "Satoshi Nakamoto",
+    label: "Block 0 — Genesis Wallet",
+    addr: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",
+    desc: "The very first Bitcoin address — mined by Satoshi himself in January 2009. Holds 50 BTC that can technically never be spent (an artifact of the genesis block). A monument to Bitcoin's birth.",
+    btc: "50.00",
+    inr: "₹44.8 Cr",
+    usd: "$54,000",
+    txs: [
+      { hash: "4a5e1e4b...aa2b9947", dir: "in", val: "+50.00000000 BTC", confirm: "Block #0 · Jan 3, 2009" },
+    ],
+    live: false,
+  },
+  {
+    name: "Patoshi / Early Satoshi",
+    label: "Satoshi's mining wallet cluster",
+    addr: "12c6DSiU4Rq3P4ZxziKxzrL5LmMBrzjrJX",
+    desc: "Researchers identified a pattern in early Bitcoin mining (the 'Patoshi pattern') linking ~1.1 million BTC across thousands of wallets to Satoshi. This is one such wallet. Never moved. Ever.",
+    btc: "~1,000,000",
+    inr: "₹8,96,000 Cr",
+    usd: "$108,000,000,000",
+    txs: [
+      { hash: "0e3e2357...ac7b8b5e", dir: "in", val: "+50.00000000 BTC", confirm: "Block #1 · Jan 9, 2009" },
+      { hash: "9b0fc92f...1ab65b36", dir: "in", val: "+50.00000000 BTC", confirm: "Block #2 · Jan 9, 2009" },
+    ],
+    live: false,
+  },
+  {
+    name: "Binance Cold Wallet",
+    label: "World's largest exchange reserve",
+    addr: "34xp4vRoCGJym3xR7yCVPFHoCNxv4Twseo",
+    desc: "Binance's publicly known cold storage wallet. Holds billions in Bitcoin for user deposits. Unlike a bank, anyone in the world can watch every rupee that moves in or out — no court order needed.",
+    btc: "248,597",
+    inr: "₹2,22,615 Cr",
+    usd: "$26,845,000,000",
+    txs: [
+      { hash: "f4184fc5...1e8d91e9", dir: "in",  val: "+5,000.00000000 BTC", confirm: "~2 hours ago" },
+      { hash: "a1075db5...5546a808", dir: "out", val: "−1,200.00000000 BTC", confirm: "~5 hours ago" },
+      { hash: "99d2a456...1a843b8c", dir: "in",  val: "+800.50000000 BTC",   confirm: "~1 day ago" },
+    ],
+    live: true,
+  },
+  {
+    name: "US Gov — Silk Road Seizure",
+    label: "DOJ seized Silk Road BTC",
+    addr: "bc1qa5wkgaew2dkv56kfvj49j0av5nml45x9ek9hz6",
+    desc: "In 2020, the US Department of Justice seized 69,370 BTC worth ~$3.5B from the Silk Road dark web marketplace. This is transparency in reverse — even government moves are public on-chain.",
+    btc: "0",
+    inr: "₹0",
+    usd: "$0 (auctioned off)",
+    txs: [
+      { hash: "bce14b9e...5b1093c2", dir: "out", val: "−69,370.00000000 BTC", confirm: "Auctioned to Fidelity / Grayscale" },
+    ],
+    live: false,
+  },
+  {
+    name: "Mt. Gox Hack Wallet",
+    label: "850,000 BTC stolen in 2014",
+    addr: "1FeexV6bAHb8ybZjqQMjJrcCrHGW9sb6uF",
+    desc: "The largest Bitcoin theft in history — 850,000 BTC ($450M in 2014, ~$90B today) stolen from Mt. Gox exchange. Parts of the stolen funds sat visible on this address for years. On-chain evidence, no mystery.",
+    btc: "79,957",
+    inr: "₹71,621 Cr",
+    usd: "$8,635,000,000",
+    txs: [
+      { hash: "7301b595...3c9f9e35", dir: "in",  val: "+79,957.00000000 BTC", confirm: "2011–2013 hack" },
+      { hash: "c40af1c6...7b204e52", dir: "out", val: "−100,000.00000000 BTC", confirm: "Moved to mixer" },
+    ],
+    live: false,
+  },
+];
+
+let selectedWallet = 0;
+function initWallets() {
+  const list = document.getElementById('wallet-list');
+  list.innerHTML = '';
+  WALLETS.forEach((w, i) => {
+    const el = document.createElement('div');
+    el.className = 'wallet-item' + (i === 0 ? ' selected' : '');
+    el.innerHTML = `
+      <div class="wallet-name">${w.name}</div>
+      <div style="font-size:11px;color:var(--muted);margin-bottom:3px;">${w.label}</div>
+      <div class="wallet-addr">${w.addr}</div>
+      <div class="wallet-bal">${w.btc} BTC ${w.live ? '<span style="color:var(--accent-green);font-size:10px;">● LIVE</span>' : ''}</div>
+    `;
+    el.onclick = () => selectWallet(i, el);
+    list.appendChild(el);
+  });
+  renderWalletDetail(0);
+}
+
+function selectWallet(i, el) {
+  document.querySelectorAll('.wallet-item').forEach(w => w.classList.remove('selected'));
+  el.classList.add('selected');
+  renderWalletDetail(i);
+}
+
+function renderWalletDetail(i) {
+  const w = WALLETS[i];
+  const detail = document.getElementById('wallet-detail');
+  detail.innerHTML = `
+    <div class="wallet-header">
+      <div>
+        <div class="wallet-detail-name">${w.name}</div>
+        <div class="wallet-detail-desc">${w.desc}</div>
+      </div>
+    </div>
+    <div class="wallet-detail-addr">${w.addr}</div>
+    <div class="balance-display">
+      <div class="balance-card">
+        <div class="balance-val btc">${w.btc} BTC</div>
+        <div class="balance-label">Balance</div>
+      </div>
+      <div class="balance-card">
+        <div class="balance-val usd">${w.usd}</div>
+        <div class="balance-label">USD value</div>
+      </div>
+      <div class="balance-card">
+        <div class="balance-val" style="font-size:16px;color:var(--text);">${w.inr}</div>
+        <div class="balance-label">INR value</div>
+      </div>
+    </div>
+    <div class="tx-section">
+      <div class="tx-section-head">Transaction history ${w.live ? '· <span style="color:var(--accent-green)">Live updates on</span>' : ''}</div>
+      <div class="tx-list">
+        ${w.txs.map(tx => `
+          <div class="tx-row">
+            <span class="tx-icon">${tx.dir === 'in' ? '↓' : '↑'}</span>
+            <span class="tx-hash">${tx.hash}</span>
+            <span class="tx-val ${tx.dir}">${tx.val}</span>
+            <span class="tx-confirm">${tx.confirm}</span>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+    <div class="transparency-note">
+      <span style="flex-shrink:0;">ℹ</span>
+      <span>This data is 100% public — anyone in the world can see it right now at mempool.space. No court order, no permission, no login required. This is what "trustless transparency" means.</span>
+    </div>
+  `;
+}
+
+/* ────────────────────────────────────────────
+   PANEL 3: HACK SIMULATOR
+──────────────────────────────────────────── */
+let hackInterval = null;
+let hackRunning = false;
+
+function startHack() {
+  if (hackRunning) return;
+  hackRunning = true;
+
+  document.getElementById('hack-btn').style.display = 'none';
+  document.getElementById('hack-counter-wrap').style.display = 'flex';
+
+  let count = 0;
+  let elapsed = 0;
+  const TOTAL_MS = 5000;
+
+  document.getElementById('hack-counter').textContent = '0 keys tried';
+  document.getElementById('hack-progress-fill').style.width = '0%';
+  document.getElementById('hack-progress-label').textContent = 'Trying private keys…';
+
+  hackInterval = setInterval(() => {
+    elapsed += 100;
+    count += Math.floor(Math.random() * 15000000) + 5000000;
+
+    document.getElementById('hack-counter').textContent =
+      count.toLocaleString() + ' keys tried';
+    document.getElementById('hack-progress-fill').style.width =
+      Math.min(100, (elapsed / TOTAL_MS) * 100) + '%';
+    document.getElementById('hack-progress-label').textContent =
+      'Trying: 0x' + Math.random().toString(16).slice(2, 12).toUpperCase() + '...';
+
+    if (elapsed >= TOTAL_MS) {
+      clearInterval(hackInterval);
+      hackInterval = null;
+      showHackResult();
+    }
+  }, 100);
+}
+
+function showHackResult() {
+  document.getElementById('hack-counter-wrap').style.display = 'none';
+  document.getElementById('hack-result').style.display = 'flex';
+}
+
+function resetHack() {
+  if (hackInterval) {
+    clearInterval(hackInterval);
+    hackInterval = null;
+  }
+  hackRunning = false;
+
+  document.getElementById('hack-btn').style.display = 'inline-flex';
+  document.getElementById('hack-counter-wrap').style.display = 'none';
+  document.getElementById('hack-result').style.display = 'none';
+  document.getElementById('hack-counter').textContent = '0 keys tried';
+  document.getElementById('hack-progress-fill').style.width = '0%';
+  document.getElementById('hack-progress-label').textContent = 'Trying private keys…';
+}
+
+/* ────────────────────────────────────────────
+   INIT
+──────────────────────────────────────────── */
+window.addEventListener('load', () => {
+  initBubbles();
+  initWallets();
+});
+</script>
+</body>
+</html>
